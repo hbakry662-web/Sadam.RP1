@@ -76,7 +76,19 @@ jobs:
           retention-days: 7
 
       - name: Sync web assets into Android
-        run: npx cap sync android
+        id: cap-sync
+        run: npx cap copy android 2>&1 | tee /tmp/cap-sync.log
+
+      - name: Upload sync log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cap-sync-log
+          path: /tmp/cap-sync.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Build debug APK
 
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug --no-daemon
