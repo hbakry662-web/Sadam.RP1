@@ -99,11 +99,25 @@ jobs:
           if [ -n "$ANDROID_HOME" ]; then
             echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           fi
-          # Ensure the SDK platform the project requires (36) is present.
-          if command -v sdkmanager >/dev/null 2>&1; then
-            yes | sdkmanager --licenses > /dev/null 2>&1 || true
-            yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" > /tmp/sdk-install.log 2>&1 || true
-            tail -10 /tmp/sdk-install.log
+          # Locate sdkmanager robustly (GitHub ubuntu runners preinstall the SDK
+          # at $ANDROID_HOME but do not always put sdkmanager on PATH).
+          SDKM=""
+          for p in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+                   "$ANDROID_HOME/cmdline-tools"/*/bin/sdkmanager \
+                   "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+                   "$ANDROID_SDK_ROOT/cmdline-tools"/*/bin/sdkmanager; do
+            if [ -x "$p" ]; then SDKM="$p"; break; fi
+          done
+          if [ -z "$SDKM" ]; then SDKM="$(command -v sdkmanager 2>/dev/null || true)"; fi
+          if [ -n "$SDKM" ]; then
+            echo "sdkmanager at: $SDKM"
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            # Install the SDK platform + build-tools the project requires (36).
+            yes | "$SDKM" "platforms;android-36" "build-tools;36.0.0" "platform-tools" 2>&1 | tail -15
+          else
+            echo "sdkmanager not found; listing $ANDROID_HOME:"
+            ls -la "$ANDROID_HOME" 2>/dev/null || true
+            ls -la "$ANDROID_HOME/cmdline-tools" 2>/dev/null || true
           fi
 
       - name: Build debug APK
@@ -129,22 +143,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Report failure as issue
+      - name: Report failure as gist (diagnostics)
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tail -150 /tmp/gradle.log > /tmp/gradle-tail.txt 2>/dev/null
-          {
-            echo "## APK build failed on commit $GITHUB_SHA"
-            echo ""
-            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo ""
-            echo '```'
-            cat /tmp/gradle-tail.txt
-            echo '```'
-          } > /tmp/issue-body.txt
-          gh issue create --title "APK build failed - run $GITHUB_RUN_ID" --body "$(cat /tmp/issue-body.txt)" --label build-failure 2>/dev/null || echo "could not create issue"
+          tail -200 /tmp/gradle.log > /tmp/gradle-tail.txt 2>/dev/null
+          gh gist create --filename "gradle-failure-$GITHUB_RUN_ID.log" --desc "APK build failure - run $GITHUB_RUN_ID" /tmp/gradle-tail.txt 2>&1 || echo "could not create gist"
 
       - name: Locate APK
         id: apk
