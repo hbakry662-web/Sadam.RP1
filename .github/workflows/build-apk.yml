@@ -39,6 +39,9 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v2
+
       - name: Install dependencies
         id: npm-install
         run: npm ci --no-audit --no-fund 2>&1 | tee /tmp/npm-install.log
@@ -99,26 +102,11 @@ jobs:
           if [ -n "$ANDROID_HOME" ]; then
             echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           fi
-          # Locate sdkmanager (GitHub ubuntu runners preinstall the Android SDK).
-          SDKM=""
-          for p in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-                   "$ANDROID_HOME/cmdline-tools/*/bin/sdkmanager" \
-                   "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
-                   "$ANDROID_SDK_ROOT/cmdline-tools/*/bin/sdkmanager"; do
-            if [ -f "$p" ]; then SDKM="$p"; break; fi
-          done
-          if [ -z "$SDKM" ] && command -v sdkmanager >/dev/null 2>&1; then
-            SDKM="$(command -v sdkmanager)"
-          fi
-          if [ -n "$SDKM" ]; then
-            echo "sdkmanager at: $SDKM"
-            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
-            # Install the SDK platform + build-tools the project requires (36).
-            yes | "$SDKM" "platforms;android-36" "build-tools;36.0.0" "platform-tools" > /tmp/sdk-install.log 2>&1 || true
-            echo "=== sdk-install tail ==="
-            tail -15 /tmp/sdk-install.log
-          else
-            echo "sdkmanager not found; relying on preinstalled SDK"
+          # Ensure the SDK platform the project requires (36) is present.
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+            yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" > /tmp/sdk-install.log 2>&1 || true
+            tail -10 /tmp/sdk-install.log
           fi
 
       - name: Build debug APK
@@ -129,8 +117,6 @@ jobs:
         run: |
           set -o pipefail
           cd android && ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
-          # Print the tail to the run summary so the error is visible even if
-          # artifact downloads fail.
           if [ ! -f app/build/outputs/apk/debug/app-debug.apk ]; then
             echo "=== APK not produced; gradle log tail ==="
             tail -80 /tmp/gradle.log
@@ -145,6 +131,21 @@ jobs:
           path: /tmp/gradle.log
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Report failure as issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LOG=$(tail -150 /tmp/gradle.log 2>/dev/null)
+          BODY="## APK build failed on \`${GITHUB_SHA}\`
+
+Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+\`\`\`
+${LOG}
+\`\`\`"
+          gh issue create --title "APK build failed — run ${GITHUB_RUN_ID}" --body "$BODY" --label build-failure 2>/dev/null || echo "could not create issue"
 
       - name: Locate APK
         id: apk
