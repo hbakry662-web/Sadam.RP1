@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">جيل القرآن</string>
+    <string name="title_activity_main">جيل القرآن</string>
+    <string name="package_name">com.jeelalalfquran.app</string>
+    <string name="custom_url_scheme">com.jeelalalfquran.app</string>
+</resources>

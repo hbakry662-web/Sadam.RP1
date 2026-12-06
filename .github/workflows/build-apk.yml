@@ -1,0 +1,87 @@
+name: Build Android APK
+
+# Builds a real, installable Android APK from the web app and uploads it to the
+# GitHub Release so it can be downloaded and installed on a phone.
+#
+# The APK is a WebView app (Capacitor) that calls the school API over the network.
+# Set the school server URL in the `VITE_API_BASE` workflow variable so the app
+# on the phone reaches the school database through the API:
+#   e.g. https://jeel.school.edu/api
+# If unset, it defaults to "/api" (relative), which works only if the API is
+# served from the same origin as the app — for a phone use the absolute URL.
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base:
+        description: "API base URL the phone will use (e.g. https://jeel.school.edu/api)"
+        required: false
+        default: ""
+  push:
+    branches: ["**"]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Setup Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure API base for the device
+        run: |
+          : "${API_BASE:=${{ github.event.inputs.api_base }}}"
+          if [ -n "$API_BASE" ]; then
+            echo "VITE_API_BASE=$API_BASE" >> .env
+            echo "Using VITE_API_BASE=$API_BASE"
+          else
+            echo "VITE_API_BASE not set — using default /api"
+          fi
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Sync web assets into Android
+        run: npx cap sync android
+
+      - name: Build debug APK
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Locate APK
+        id: apk
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK" ]; then
+            echo "APK not found at expected path; searching..." >&2
+            find android -name "*.apk" -type f
+            exit 1
+          fi
+          echo "path=$PWD/$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeal-apk
+          path: ${{ steps.apk.outputs.path }}
+          retention-days: 90
+
+      - name: Publish to Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: ${{ steps.apk.outputs.path }}
+          generate_release_notes: true
