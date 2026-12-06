@@ -94,7 +94,7 @@ jobs:
 
       - name: Build debug APK
         id: gradle
-        run: cd android && ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
+        run: set -o pipefail; cd android && ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
 
       - name: Upload gradle log
         if: always()
