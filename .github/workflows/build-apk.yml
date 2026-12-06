@@ -148,18 +148,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Commit gradle log on failure (diagnostics)
+      - name: Upload gradle log via Contents API (diagnostics)
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tail -250 /tmp/gradle.log > diag-gradle-$GITHUB_RUN_ID.log 2>/dev/null || true
-          git config user.name "apk-build-diag"
-          git config user.email "apk-build-diag@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git add diag-gradle-$GITHUB_RUN_ID.log 2>&1 || true
-          git commit -m "diag: gradle failure log for run $GITHUB_RUN_ID" 2>&1 || true
-          git push --force origin HEAD:refs/heads/apk-diag 2>&1 || echo "diag force push failed"
+          tail -250 /tmp/gradle.log > /tmp/diag.log 2>/dev/null || true
+          BASE64=$(base64 -w0 /tmp/diag.log)
+          SHA=$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/diag/gradle-$GITHUB_RUN_ID.log?ref=${GITHUB_REF_NAME}" --jq '.sha' 2>/dev/null || echo "")
+          if [ -n "$SHA" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/contents/.github/diag/gradle-$GITHUB_RUN_ID.log" \
+              --method PUT -f message="diag: gradle failure log for run $GITHUB_RUN_ID" \
+              -f content="$BASE64" -f "sha=$SHA" 2>&1 || echo "update failed"
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/contents/.github/diag/gradle-$GITHUB_RUN_ID.log" \
+              --method PUT -f message="diag: gradle failure log for run $GITHUB_RUN_ID" \
+              -f content="$BASE64" 2>&1 || echo "create failed"
+          fi
 
       - name: Locate APK
         id: apk
