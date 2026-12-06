@@ -143,16 +143,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Report failure as release (diagnostics)
+      - name: Report failure as issue (diagnostics)
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tail -200 /tmp/gradle.log > /tmp/gradle-failure-$GITHUB_RUN_ID.log 2>/dev/null
-          gh release create "debug-log-$GITHUB_RUN_ID" \
-            --notes "APK build failure diagnostics for run $GITHUB_RUN_ID (commit $GITHUB_SHA)" \
-            --target "$GITHUB_SHA" \
-            /tmp/gradle-failure-$GITHUB_RUN_ID.log 2>&1 || echo "could not create release"
+          tail -200 /tmp/gradle.log > /tmp/gradle-tail.txt 2>/dev/null
+          {
+            echo "## APK build failed - run $GITHUB_RUN_ID"
+            echo ""
+            echo "Commit: $GITHUB_SHA"
+            echo "Job: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo ""
+            echo '```'
+            cat /tmp/gradle-tail.txt
+            echo '```'
+          } > /tmp/issue-body.txt
+          gh issue create --title "APK build failed - run $GITHUB_RUN_ID" --body "$(cat /tmp/issue-body.txt)" 2>&1 || echo "could not create issue"
 
       - name: Locate APK
         id: apk
