@@ -93,7 +93,17 @@ jobs:
           retention-days: 7
 
       - name: Build debug APK
-        run: cd android && ./gradlew assembleDebug --no-daemon
+        id: gradle
+        run: cd android && ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
+
+      - name: Upload gradle log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: /tmp/gradle.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Locate APK
         id: apk
