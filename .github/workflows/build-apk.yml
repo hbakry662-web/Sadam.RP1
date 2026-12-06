@@ -96,8 +96,8 @@ jobs:
         id: gradle
         run: cd android && ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
 
-      - name: Upload gradle log on failure
-        if: failure()
+      - name: Upload gradle log
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gradle-log
@@ -108,10 +108,19 @@ jobs:
       - name: Locate APK
         id: apk
         run: |
+          echo "=== apk files found ==="
+          find android -type f -name "*.apk" 2>/dev/null
+          echo "=== build outputs dir ==="
+          ls -laR android/app/build/outputs/ 2>/dev/null || echo "no outputs dir"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$APK" ]; then
-            echo "APK not found at expected path; searching..." >&2
-            find android -name "*.apk" -type f
+            FOUND=$(find android -type f -name "*.apk" 2>/dev/null | head -1)
+            if [ -n "$FOUND" ]; then
+              APK="$FOUND"
+            fi
+          fi
+          if [ ! -f "$APK" ]; then
+            echo "APK not found anywhere" >&2
             exit 1
           fi
           echo "path=$PWD/$APK" >> "$GITHUB_OUTPUT"
