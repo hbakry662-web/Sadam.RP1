@@ -30,7 +30,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Setup Java (JDK 17)
@@ -40,7 +40,17 @@ jobs:
           java-version: "17"
 
       - name: Install dependencies
-        run: npm ci
+        id: npm-install
+        run: npm ci --no-audit --no-fund 2>&1 | tee /tmp/npm-install.log
+
+      - name: Upload install log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-install-log
+          path: /tmp/npm-install.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Configure API base for the device
         run: |
