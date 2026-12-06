@@ -42,9 +42,6 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v2
-
       - name: Install dependencies
         id: npm-install
         run: npm ci --no-audit --no-fund 2>&1 | tee /tmp/npm-install.log
@@ -149,23 +146,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Report failure as issue (diagnostics)
+      - name: Commit gradle log on failure (diagnostics)
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tail -200 /tmp/gradle.log > /tmp/gradle-tail.txt 2>/dev/null
-          {
-            echo "## APK build failed - run $GITHUB_RUN_ID"
-            echo ""
-            echo "Commit: $GITHUB_SHA"
-            echo "Job: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo ""
-            echo '```'
-            cat /tmp/gradle-tail.txt
-            echo '```'
-          } > /tmp/issue-body.txt
-          gh issue create --title "APK build failed - run $GITHUB_RUN_ID" --body "$(cat /tmp/issue-body.txt)" 2>&1 || echo "could not create issue"
+          tail -200 /tmp/gradle.log > diag-gradle-$GITHUB_RUN_ID.log 2>/dev/null || true
+          git config user.name "apk-build-diag"
+          git config user.email "apk-build-diag@users.noreply.github.com"
+          git add diag-gradle-$GITHUB_RUN_ID.log
+          git commit -m "diag: gradle failure log for run $GITHUB_RUN_ID" 2>&1 || true
+          git push 2>&1 || echo "push failed (may need force)"
 
       - name: Locate APK
         id: apk
