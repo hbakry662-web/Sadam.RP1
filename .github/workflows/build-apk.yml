@@ -97,6 +97,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Patch capacitor-android buildscript (fix "No variants exist")
+        # The :capacitor-android subproject ships its own buildscript block that
+        # re-declares AGP, which conflicts with the root buildscript classpath in
+        # Gradle 8.x and produces "No variants exist". Replace it with just the
+        # kotlin_version ext so the subproject uses the root project's AGP.
+        run: |
+          CAP_BUILD="node_modules/@capacitor/android/capacitor/build.gradle"
+          if [ -f "$CAP_BUILD" ]; then
+            python3 - "$CAP_BUILD" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+lines = s.split('\n')
+out = []
+i = 0
+removed = False
+while i < len(lines):
+    if not removed and lines[i].strip() == 'buildscript {':
+        depth = 1
+        j = i + 1
+        while j < len(lines) and depth > 0:
+            depth += lines[j].count('{') - lines[j].count('}')
+            j += 1
+        # re-add the kotlin_version ext that lived inside buildscript
+        out.append("ext { kotlin_version = project.hasProperty(\"kotlin_version\") ? rootProject.ext.kotlin_version : '1.9.25' }")
+        removed = True
+        i = j
+        continue
+    out.append(lines[i])
+    i += 1
+open(p, 'w').write('\n'.join(out))
+print("patched:", "removed buildscript" if removed else "no buildscript block found")
+PY
+          else
+            echo "capacitor-android build.gradle not found at $CAP_BUILD"
+          fi
+
       - name: Configure Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
