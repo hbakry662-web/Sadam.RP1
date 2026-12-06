@@ -153,12 +153,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tail -200 /tmp/gradle.log > diag-gradle-$GITHUB_RUN_ID.log 2>/dev/null || true
+          tail -250 /tmp/gradle.log > diag-gradle-$GITHUB_RUN_ID.log 2>/dev/null || true
           git config user.name "apk-build-diag"
           git config user.email "apk-build-diag@users.noreply.github.com"
-          git add diag-gradle-$GITHUB_RUN_ID.log
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git add diag-gradle-$GITHUB_RUN_ID.log 2>&1 || true
           git commit -m "diag: gradle failure log for run $GITHUB_RUN_ID" 2>&1 || true
-          git push origin HEAD:refs/heads/apk-diag 2>&1 || echo "diag push failed"
+          git push --force origin HEAD:refs/heads/apk-diag 2>&1 || echo "diag force push failed"
 
       - name: Locate APK
         id: apk
