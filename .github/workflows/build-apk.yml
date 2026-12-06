@@ -39,9 +39,6 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v2
-
       - name: Install dependencies
         id: npm-install
         run: npm ci --no-audit --no-fund 2>&1 | tee /tmp/npm-install.log
@@ -137,15 +134,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LOG=$(tail -150 /tmp/gradle.log 2>/dev/null)
-          BODY="## APK build failed on \`${GITHUB_SHA}\`
-
-Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-
-\`\`\`
-${LOG}
-\`\`\`"
-          gh issue create --title "APK build failed — run ${GITHUB_RUN_ID}" --body "$BODY" --label build-failure 2>/dev/null || echo "could not create issue"
+          tail -150 /tmp/gradle.log > /tmp/gradle-tail.txt 2>/dev/null
+          {
+            echo "## APK build failed on commit $GITHUB_SHA"
+            echo ""
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo ""
+            echo '```'
+            cat /tmp/gradle-tail.txt
+            echo '```'
+          } > /tmp/issue-body.txt
+          gh issue create --title "APK build failed - run $GITHUB_RUN_ID" --body "$(cat /tmp/issue-body.txt)" --label build-failure 2>/dev/null || echo "could not create issue"
 
       - name: Locate APK
         id: apk
