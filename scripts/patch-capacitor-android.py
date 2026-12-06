@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """
-Patch node_modules/@capacitor/android/capacitor/build.gradle: remove its
-`buildscript { ... }` block (which re-declares AGP and conflicts with the root
-project's AGP classpath in Gradle 8.x, causing "No variants exist"), while
-preserving the `kotlin_version` ext that lived inside it.
+Patch node_modules/@capacitor/android/capacitor/build.gradle:
+
+1. Remove its `buildscript { ... }` block (which re-declares AGP and conflicts
+   with the root project's AGP classpath in Gradle 8.x, causing
+   "No variants exist"), while preserving the `kotlin_version` ext.
+2. Apply the `org.jetbrains.kotlin.android` plugin so the library produces
+   variants carrying the kotlin platform-type attribute (androidJvm) that the
+   consumer (:app) requests — otherwise variant matching fails with
+   "No matching variant of project :capacitor-android".
 
 Usage: python3 scripts/patch-capacitor-android.py [path]
 Defaults to node_modules/@capacitor/android/capacitor/build.gradle.
@@ -39,5 +44,19 @@ while i < len(lines):
     out.append(lines[i])
     i += 1
 
-open(path, "w").write("\n".join(out))
-print("patched: removed buildscript" if removed else "no buildscript block found")
+patched = "\n".join(out)
+
+# Apply the kotlin-android plugin so the library produces variants with the
+# kotlin platform-type attribute (the consumer :app requests androidJvm).
+if "apply plugin: 'org.jetbrains.kotlin.android'" not in patched:
+    patched = patched.replace(
+        "apply plugin: 'com.android.library'",
+        "apply plugin: 'com.android.library'\napply plugin: 'org.jetbrains.kotlin.android'",
+        1,
+    )
+
+open(path, "w").write(patched)
+if removed:
+    print("patched: removed buildscript + applied kotlin-android")
+else:
+    print("patched: applied kotlin-android (no buildscript block found)")
