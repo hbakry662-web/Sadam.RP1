@@ -99,9 +99,26 @@ jobs:
           if [ -n "$ANDROID_HOME" ]; then
             echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           fi
-          # Accept SDK licenses if sdkmanager is available (best-effort).
-          if command -v sdkmanager >/dev/null 2>&1; then
-            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          # Locate sdkmanager (GitHub ubuntu runners preinstall the Android SDK).
+          SDKM=""
+          for p in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+                   "$ANDROID_HOME/cmdline-tools/*/bin/sdkmanager" \
+                   "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+                   "$ANDROID_SDK_ROOT/cmdline-tools/*/bin/sdkmanager"; do
+            if [ -f "$p" ]; then SDKM="$p"; break; fi
+          done
+          if [ -z "$SDKM" ] && command -v sdkmanager >/dev/null 2>&1; then
+            SDKM="$(command -v sdkmanager)"
+          fi
+          if [ -n "$SDKM" ]; then
+            echo "sdkmanager at: $SDKM"
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            # Install the SDK platform + build-tools the project requires (36).
+            yes | "$SDKM" "platforms;android-36" "build-tools;36.0.0" "platform-tools" > /tmp/sdk-install.log 2>&1 || true
+            echo "=== sdk-install tail ==="
+            tail -15 /tmp/sdk-install.log
+          else
+            echo "sdkmanager not found; relying on preinstalled SDK"
           fi
 
       - name: Build debug APK
