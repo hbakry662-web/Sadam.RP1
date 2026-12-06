@@ -92,9 +92,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          if [ -n "$ANDROID_HOME" ]; then
+            echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          fi
+          # Accept SDK licenses if sdkmanager is available (best-effort).
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          fi
+
       - name: Build debug APK
         id: gradle
-        run: set -o pipefail; cd android && ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+        run: |
+          set -o pipefail
+          cd android && ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          # Print the tail to the run summary so the error is visible even if
+          # artifact downloads fail.
+          if [ ! -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            echo "=== APK not produced; gradle log tail ==="
+            tail -80 /tmp/gradle.log
+            exit 1
+          fi
 
       - name: Upload gradle log
         if: always()
