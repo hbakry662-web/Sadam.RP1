@@ -91,6 +91,10 @@ lint/tmp/
 
 # Cordova plugins for Capacitor
 capacitor-cordova-android-plugins
+# ...but keep the generated gradle files needed to build (cordova.variables.gradle,
+# build.gradle). Without this the APK build fails with a missing-script error.
+!capacitor-cordova-android-plugins/
+!capacitor-cordova-android-plugins/**
 
 # Copied web assets
 app/src/main/assets/public
