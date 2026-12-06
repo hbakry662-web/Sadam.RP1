@@ -53,18 +53,22 @@ jobs:
           retention-days: 7
 
       - name: Configure API base for the device
+        id: api-base
         run: |
           : "${API_BASE:=${{ github.event.inputs.api_base }}}"
           if [ -n "$API_BASE" ]; then
-            echo "VITE_API_BASE=$API_BASE" >> .env
+            echo "value=$API_BASE" >> "$GITHUB_OUTPUT"
             echo "Using VITE_API_BASE=$API_BASE"
           else
+            echo "value=" >> "$GITHUB_OUTPUT"
             echo "VITE_API_BASE not set — using default /api"
           fi
 
       - name: Build web app
         id: build-web
         run: npm run build 2>&1 | tee /tmp/build-web.log
+        env:
+          VITE_API_BASE: ${{ steps.api-base.outputs.value }}
 
       - name: Upload build log on failure
         if: failure()
@@ -87,8 +91,6 @@ jobs:
           path: /tmp/cap-sync.log
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Build debug APK
 
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug --no-daemon
